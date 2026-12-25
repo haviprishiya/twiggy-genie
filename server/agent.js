@@ -97,8 +97,24 @@ export class Genie {
    }
    if(process.env.GEMINI_API_KEY&&!options.localOnly&&!f.edit){
     try{const g=await planWithGemini(t,p,s.filters);if(g){usage=g.usage;mode='gemini';const model=g.plan;
-     for(const k of ['query','cuisine','restaurant_name'])if(!f[k]&&typeof model[k]==='string'&&model[k].length<=100)f[k]=model[k]||undefined;
-     for(const k of ['quantity','max_total','max_eta','min_spice','max_spice'])if(f[k]===undefined&&Number.isInteger(model[k])&&model[k]>0)f[k]=model[k];
+     const query=typeof model.query==='string'?model.query.trim():'';
+     if(!f.query&&query.length<=100&&dishes.some(d=>d.name.toLowerCase().includes(query.toLowerCase())))f.query=query;
+     const cuisine=typeof model.cuisine==='string'?cuisines.find(c=>c.toLowerCase()===model.cuisine.trim().toLowerCase()):undefined;
+     if(!f.cuisine&&cuisine)f.cuisine=cuisine;
+     const restaurant=typeof model.restaurant_name==='string'?restaurants.find(r=>r.name.toLowerCase()===model.restaurant_name.trim().toLowerCase()):undefined;
+     if(!f.restaurant_name&&restaurant)f.restaurant_name=restaurant.name;
+     const modelFilters={};
+     for(const k of ['quantity','max_total','max_eta','min_spice','max_spice']){
+      const value=model[k];
+      if(f[k]===undefined&&Number.isInteger(value)&&value>0&&(!['min_spice','max_spice'].includes(k)||(value>=1&&value<=5)))modelFilters[k]=value;
+     }
+     const minSpice=f.min_spice??modelFilters.min_spice,maxSpice=f.max_spice??modelFilters.max_spice;
+     if(minSpice!==undefined&&maxSpice!==undefined&&minSpice>maxSpice){
+      if(f.min_spice!==undefined&&f.max_spice===undefined)delete modelFilters.max_spice;
+      else if(f.max_spice!==undefined&&f.min_spice===undefined)delete modelFilters.min_spice;
+      else{delete modelFilters.min_spice;delete modelFilters.max_spice;}
+     }
+     Object.assign(f,modelFilters);
      if(model.clarification&&!f.query&&!f.cuisine&&!f.restaurant_name&&!f.max_total&&!f.diet&&!f.min_spice)return finish(question(model.clarification.slice(0,200)));
     }}catch(e){mode='local-fallback';}
    }
